@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <!--
+      UMC Movie 백엔드 테스트 페이지
+      실행 방법: 이 파일을 더블클릭으로 열지 말고, 백엔드가 허용하는 출처(Origin)에서 띄워야 합니다.
+      서버(WebConfig)의 CORS 기본 허용 출처는 http://localhost:5173 입니다. (FRONTEND_ORIGIN 환경변수로 변경 가능)
+      예) 이 폴더에서  npx serve -l 5173  실행 후  http://localhost:5173  접속
+    -->
+    <meta charset="UTF-8" />
+    <title>UMC Movie API 테스트</title>
+    <style>
+      body { font-family: sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; }
+      section { margin-bottom: 32px; }
+      form { display: flex; gap: 8px; }
+      input { flex: 1; padding: 8px; border: 1px solid #ddd; border-radius: 6px; }
+      button { padding: 8px 16px; border: none; border-radius: 6px; background: #111; color: #fff; cursor: pointer; }
+      button:disabled { background: #bbb; cursor: not-allowed; }
+      .hint { color: #666; font-size: 13px; margin: 4px 0 0; }
+      .ok { color: #3461ff; }
+      .error { color: #ef4444; }
+      .rating { border: 1px solid #ddd; border-radius: 6px; padding: 10px; margin-top: 8px; }
+      .pager { display: flex; gap: 8px; margin-top: 8px; }
+    </style>
+  </head>
+  <body>
+    <h1>UMC Movie API 테스트</h1>
+
+    <section>
+      <h2>서버 주소</h2>
+      <form id="base-url-form">
+        <input id="base-url-input" value="http://localhost:8080" aria-label="서버 주소" />
+      </form>
+      <p class="hint">운영 서버를 테스트하려면 http://EC2_퍼블릭_IP:8080 을 입력하세요.</p>
+    </section>
+
+    <section>
+      <h2>닉네임 중복 체크</h2>
+      <form id="nickname-form">
+        <input id="nickname-input" placeholder="예: 영화조아" aria-label="닉네임" />
+        <button type="submit">중복 확인</button>
+      </form>
+      <p class="hint">한글, 영문, 숫자, 밑줄(_)만 2~12자</p>
+      <p id="nickname-status" role="status"></p>
+    </section>
+
+    <section>
+      <h2>이메일 중복 체크</h2>
+      <form id="email-form">
+        <input id="email-input" placeholder="예: noco@umc.com" aria-label="이메일" />
+        <button type="submit">중복 확인</button>
+      </form>
+      <p id="email-status" role="status"></p>
+    </section>
+
+    <section>
+      <h2>유저별 평점 조회</h2>
+      <form id="ratings-form">
+        <input id="member-id-input" placeholder="회원 번호" value="1" aria-label="회원 번호" />
+        <button type="submit">조회</button>
+      </form>
+      <p id="ratings-status" role="status"></p>
+      <div id="ratings-list"></div>
+      <div class="pager">
+        <button id="prev-page-button" type="button" disabled>이전</button>
+        <button id="next-page-button" type="button" disabled>다음</button>
+      </div>
+    </section>
+
+    <script>
+      const NICKNAME_PATTERN = /^[가-힣a-zA-Z0-9_]{2,12}$/;
+      const EMAIL_MAX_LENGTH = 254;
+      const PAGE_SIZE = 10;
+
+      const latestRequestIds = new WeakMap();
+
+      function startRequest(statusElement) {
+        const requestId = (latestRequestIds.get(statusElement) ?? 0) + 1;
+        latestRequestIds.set(statusElement, requestId);
+        return requestId;
+      }
+
+      function isLatestRequest(statusElement, requestId) {
+        return latestRequestIds.get(statusElement) === requestId;
+      }
+
+      function showStatus(statusElement, text, className = "") {
+        statusElement.textContent = text;
+        statusElement.className = className;
+      }
+
+      function getBaseUrl() {
+        return document.getElementById("base-url-input").value.trim().replace(/\/+$/, "");
+      }
+
+      function isApiResponse(body) {
+        return (
+          body !== null &&
+          typeof body === "object" &&
+          typeof body.isSuccess === "boolean" &&
+          typeof body.code === "string"
+        );
+      }
+
+      async function requestApi(url) {
+        let response;
+        try {
+          response = await fetch(url);
+        } catch {
+          return { kind: "network" };
+        }
+
+        let body;
+        try {
+          body = await response.json();
+        } catch {
+          return { kind: "format", status: response.status };
+        }
+
+        if (!isApiResponse(body)) {
+          return { kind: "format", status: response.status };
+        }
+        if (!body.isSuccess) {
+          return { kind: "fail", status: response.status, code: body.code, message: body.message };
+        }
+        return { kind: "success", result: body.result };
+      }
+
+      function describeProblem(outcome) {
+        if (outcome.kind === "network") {
+          return "서버에 연결하지 못했어요. 서버 주소와 CORS 허용 출처를 확인해 주세요.";
+        }
+        if (outcome.kind === "format") {
+          return `응답 형식이 올바르지 않아요. (HTTP ${outcome.status})`;
+        }
+        return `${outcome.message ?? "요청이 실패했어요."} (HTTP ${outcome.status} · ${outcome.code})`;
+      }
+
+      async function checkAvailability(path, value, statusElement) {
+        const requestId = startRequest(statusElement);
+        showStatus(statusElement, "확인 중이에요.");
+
+        const outcome = await requestApi(
+          `${getBaseUrl()}/members/${path}/${encodeURIComponent(value)}`,
+        );
+        if (!isLatestRequest(statusElement, requestId)) return;
+
+        if (outcome.kind !== "success") {
+          showStatus(statusElement, describeProblem(outcome), "error");
+          return;
+        }
+
+        const available = outcome.result?.available;
+        if (typeof available !== "boolean") {
+          showStatus(statusElement, "응답 형식이 올바르지 않아요. (available 값 없음)", "error");
+          return;
+        }
+
+        showStatus(
+          statusElement,
+          available ? "사용할 수 있어요." : "이미 사용 중이에요.",
+          available ? "ok" : "error",
+        );
+      }
+
+      document.getElementById("base-url-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+      });
+
+      document.getElementById("nickname-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const statusElement = document.getElementById("nickname-status");
+        const value = document.getElementById("nickname-input").value.trim();
+
+        if (!NICKNAME_PATTERN.test(value)) {
+          startRequest(statusElement);
+          showStatus(statusElement, "닉네임은 한글, 영문, 숫자, 밑줄(_)만 2~12자로 입력해 주세요.", "error");
+          return;
+        }
+        checkAvailability("nickname", value, statusElement);
+      });
+
+      document.getElementById("email-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const statusElement = document.getElementById("email-status");
+        const value = document.getElementById("email-input").value.trim();
+
+        if (!value || !value.includes("@") || value.length > EMAIL_MAX_LENGTH) {
+          startRequest(statusElement);
+          showStatus(statusElement, `이메일 형식으로 ${EMAIL_MAX_LENGTH}자 이하로 입력해 주세요.`, "error");
+          return;
+        }
+        checkAvailability("email", value, statusElement);
+      });
+
+      function createRatingElement(rating) {
+        const card = document.createElement("div");
+        card.className = "rating";
+
+        const score =
+          Number.isInteger(rating.score) && rating.score >= 1 && rating.score <= 5
+            ? rating.score
+            : 0;
+
+        const title = document.createElement("strong");
+        title.textContent = `영화 #${rating.movieId} · ${"★".repeat(score)}`;
+
+        const comment = document.createElement("p");
+        comment.textContent = rating.comment ?? "코멘트 없음";
+
+        const createdAt = document.createElement("small");
+        createdAt.textContent = rating.createdAt;
+
+        card.append(title, comment, createdAt);
+        return card;
+      }
+
+      const ratingsStatus = document.getElementById("ratings-status");
+      const ratingsList = document.getElementById("ratings-list");
+      const prevPageButton = document.getElementById("prev-page-button");
+      const nextPageButton = document.getElementById("next-page-button");
+      let lastPageState = null;
+
+      function restorePager() {
+        prevPageButton.disabled = lastPageState === null || lastPageState.page === 0;
+        nextPageButton.disabled = lastPageState === null || !lastPageState.hasNext;
+      }
+
+      function isValidRatingPage(result) {
+        return (
+          result !== null &&
+          typeof result === "object" &&
+          Array.isArray(result.content) &&
+          Number.isInteger(result.page) &&
+          Number.isInteger(result.totalPages) &&
+          Number.isInteger(result.totalElements) &&
+          typeof result.hasNext === "boolean"
+        );
+      }
+
+      async function loadRatings(memberId, page) {
+        const requestId = startRequest(ratingsStatus);
+        prevPageButton.disabled = true;
+        nextPageButton.disabled = true;
+
+        if (!/^[1-9]\d*$/.test(memberId)) {
+          ratingsList.replaceChildren();
+          lastPageState = null;
+          showStatus(ratingsStatus, "회원 번호는 1 이상의 숫자로 입력해 주세요.", "error");
+          return;
+        }
+
+        if (lastPageState === null || lastPageState.memberId !== memberId) {
+          ratingsList.replaceChildren();
+          lastPageState = null;
+        }
+
+        showStatus(ratingsStatus, "불러오는 중이에요.");
+        const outcome = await requestApi(
+          `${getBaseUrl()}/members/${memberId}/ratings?page=${page}&size=${PAGE_SIZE}`,
+        );
+        if (!isLatestRequest(ratingsStatus, requestId)) return;
+
+        if (outcome.kind !== "success") {
+          showStatus(ratingsStatus, describeProblem(outcome), "error");
+          restorePager();
+          return;
+        }
+        if (!isValidRatingPage(outcome.result)) {
+          showStatus(ratingsStatus, "응답 형식이 올바르지 않아요. (평점 페이지 정보 없음)", "error");
+          restorePager();
+          return;
+        }
+
+        const result = outcome.result;
+        lastPageState = { memberId, page: result.page, hasNext: result.hasNext };
+        restorePager();
+
+        if (result.content.length === 0) {
+          ratingsList.replaceChildren();
+          showStatus(ratingsStatus, result.page === 0 ? "남긴 평점이 없어요." : "이 페이지에는 평점이 없어요.");
+          return;
+        }
+
+        ratingsList.replaceChildren(...result.content.map(createRatingElement));
+        showStatus(
+          ratingsStatus,
+          `평점 ${result.totalElements}개 · ${result.page + 1} / ${result.totalPages} 페이지`,
+          "ok",
+        );
+      }
+
+      document.getElementById("ratings-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const memberId = document.getElementById("member-id-input").value.trim();
+        loadRatings(memberId, 0);
+      });
+
+      prevPageButton.addEventListener("click", () => {
+        if (lastPageState !== null && lastPageState.page > 0) {
+          loadRatings(lastPageState.memberId, lastPageState.page - 1);
+        }
+      });
+
+      nextPageButton.addEventListener("click", () => {
+        if (lastPageState !== null && lastPageState.hasNext) {
+          loadRatings(lastPageState.memberId, lastPageState.page + 1);
+        }
+      });
+    </script>
+  </body>
+</html>
