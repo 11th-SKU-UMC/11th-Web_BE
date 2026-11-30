@@ -88,10 +88,10 @@ public class MemberController {
                     | 상태 | code | 상황 |
                     |---|---|---|
                     | 200 | COMMON200 | 수정 성공 |
-                    | 400 | COMMON4001 | 닉네임 누락 또는 2~12자 범위 밖 |
+                    | 400 | COMMON4001 | 닉네임 누락, 2~12자 범위 밖, 허용되지 않는 문자 |
                     | 401 | AUTH401_2 / AUTH401_3 / AUTH401_4 | 토큰 없음 / 위조 / 만료 |
                     | 404 | MEMBER404_1 | 회원이 존재하지 않음 |
-                    | 409 | MEMBER409_1 | 이미 사용 중인 닉네임 |
+                    | 409 | MEMBER4092 | 이미 사용 중인 닉네임 |
                     """
     )
     @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH)

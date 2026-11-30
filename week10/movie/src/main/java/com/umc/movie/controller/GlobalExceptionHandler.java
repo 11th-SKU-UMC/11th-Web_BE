@@ -12,6 +12,7 @@ import org.springframework.web.server.ResponseStatusException;
 import com.umc.movie.exception.ApiException;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -23,7 +24,15 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiResponse<Void>> handleDataIntegrity(DataIntegrityViolationException exception) {
-        String message = exception.getMostSpecificCause().getMessage();
+        String message = String.valueOf(exception.getMostSpecificCause().getMessage());
+        String lowerMessage = message.toLowerCase();
+
+        boolean isDuplicate = lowerMessage.contains("duplicate entry")
+                || lowerMessage.contains("unique index or primary key violation");
+        if (!isDuplicate) {
+            return toResponse(ErrorCode.INVALID_DATA);
+        }
+
         int index = message.lastIndexOf("for key");
         String key = index >= 0 ? message.substring(index) : "";
 
@@ -49,6 +58,11 @@ public class GlobalExceptionHandler {
                 .map(MessageSourceResolvable::getDefaultMessage)
                 .orElse("요청 값이 올바르지 않습니다.");
         return ResponseEntity.badRequest().body(ApiResponse.failure("COMMON4001", message));
+    }
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponse<Void>> handleNotReadable(HttpMessageNotReadableException exception) {
+        return ResponseEntity.badRequest()
+                .body(ApiResponse.failure("COMMON4001", "요청 본문(JSON) 형식이 올바르지 않습니다."));
     }
 
     @ExceptionHandler(ResponseStatusException.class)

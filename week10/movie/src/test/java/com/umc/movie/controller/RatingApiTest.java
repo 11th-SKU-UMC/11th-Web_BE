@@ -168,4 +168,51 @@ class RatingApiTest {
                 .andExpect(jsonPath("$.isSuccess").value(true))
                 .andExpect(jsonPath("$.result.content").isEmpty());
     }
+
+    @Test
+    @DisplayName("JSON 형식이 깨진 본문을 보내면 400과 COMMON4001을 공통 응답 형식으로 응답한다")
+    void createRatingWithMalformedJson() throws Exception {
+        mockMvc.perform(post("/ratings")
+                        .header(HttpHeaders.AUTHORIZATION, authorizationHeader)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.isSuccess").value(false))
+                .andExpect(jsonPath("$.code").value("COMMON4001"));
+    }
+
+    @Test
+    @DisplayName("유저별 평점은 해당 회원 것만 최신순으로 페이지를 나눠 응답한다")
+    void getMemberRatingsWithPaging() throws Exception {
+        Member other = memberRepository.save(Member.builder()
+                .email("other@umc.com")
+                .password("$2a$10$abcdefghijklmnopqrstuv")
+                .nickname("다른회원")
+                .build());
+        String otherHeader = "Bearer " + jwtUtil.createAccessToken(other.getMemberId(), other.getEmail());
+        mockMvc.perform(post("/ratings")
+                .header(HttpHeaders.AUTHORIZATION, otherHeader)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new CreateRatingRequest(999L, 3, "다른 회원 평점"))));
+
+        postRating(new CreateRatingRequest(550L, 5, "첫 번째"));
+        postRating(new CreateRatingRequest(551L, 4, "두 번째"));
+        postRating(new CreateRatingRequest(552L, 3, "세 번째"));
+
+        mockMvc.perform(get("/members/{memberId}/ratings", memberId)
+                        .param("page", "0")
+                        .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.totalElements").value(3))
+                .andExpect(jsonPath("$.result.content.length()").value(1))
+                .andExpect(jsonPath("$.result.content[0].movieId").value(552))
+                .andExpect(jsonPath("$.result.hasNext").value(true));
+
+        mockMvc.perform(get("/members/{memberId}/ratings", memberId)
+                        .param("page", "2")
+                        .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.content[0].movieId").value(550))
+                .andExpect(jsonPath("$.result.hasNext").value(false));
+    }
 }

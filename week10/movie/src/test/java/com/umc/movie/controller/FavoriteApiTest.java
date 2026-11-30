@@ -26,6 +26,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -126,5 +127,31 @@ class FavoriteApiTest {
                 .andExpect(jsonPath("$.code").value("COMMON4001"));
 
         assertThat(favoriteRepository.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("즐겨찾기를 해제하면 내 것만 삭제되고, 다시 해제하면 404와 FAVORITE404_1을 응답한다")
+    void deleteFavoriteOnlyMine() throws Exception {
+        Member other = memberRepository.save(Member.builder()
+                .email("other@umc.com")
+                .password("$2a$10$abcdefghijklmnopqrstuv")
+                .nickname("다른회원")
+                .build());
+        favoriteRepository.save(Favorite.builder().member(member).movieId(550L).build());
+        favoriteRepository.save(Favorite.builder().member(other).movieId(550L).build());
+
+        mockMvc.perform(delete("/favorites/550")
+                        .header(HttpHeaders.AUTHORIZATION, authorizationHeader))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.isSuccess").value(true));
+
+        assertThat(favoriteRepository.count()).isEqualTo(1);
+        assertThat(favoriteRepository.findAll().get(0).getMember().getMemberId())
+                .isEqualTo(other.getMemberId());
+
+        mockMvc.perform(delete("/favorites/550")
+                        .header(HttpHeaders.AUTHORIZATION, authorizationHeader))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("FAVORITE404_1"));
     }
 }

@@ -74,8 +74,7 @@ public class MemberService {
                         "해당 회원을 찾을 수 없습니다."));
 
         if (memberRepository.existsByNicknameAndMemberIdNot(request.nickname(), memberId)) {
-            throw new ApiException(HttpStatus.CONFLICT, "MEMBER409_1",
-                    "이미 사용 중인 닉네임입니다.");
+            throw new GeneralException(ErrorCode.MEMBER_NICKNAME_DUPLICATE);
         }
 
         member.updateNickname(request.nickname());
