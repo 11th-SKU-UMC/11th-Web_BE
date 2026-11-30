@@ -15,8 +15,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.ResponseStatus;
 
 @Tag(name = "MovieRecord", description = "영화 기록 API (로그인 필요)")
 @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH)
@@ -41,7 +39,7 @@ public class MovieRecordController {
                     | 409 | FAVORITE409_1 | 이미 이 영화를 즐겨찾기함 |
                     """
     )
-    @ResponseStatus(HttpStatus.CREATED)
+
     @PostMapping("/movie-records")
     public ResponseEntity<ApiResponse<MovieRecordResponse>> create(
             @LoginMember Long memberId,

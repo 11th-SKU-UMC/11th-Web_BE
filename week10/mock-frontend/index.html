@@ -219,8 +219,12 @@
       const ratingsList = document.getElementById("ratings-list");
       const prevPageButton = document.getElementById("prev-page-button");
       const nextPageButton = document.getElementById("next-page-button");
-      let currentMemberId = null;
-      let currentPage = 0;
+      let lastPageState = null;
+
+      function restorePager() {
+        prevPageButton.disabled = lastPageState === null || lastPageState.page === 0;
+        nextPageButton.disabled = lastPageState === null || !lastPageState.hasNext;
+      }
 
       function isValidRatingPage(result) {
         return (
@@ -236,13 +240,19 @@
 
       async function loadRatings(memberId, page) {
         const requestId = startRequest(ratingsStatus);
-        ratingsList.replaceChildren();
         prevPageButton.disabled = true;
         nextPageButton.disabled = true;
 
         if (!/^[1-9]\d*$/.test(memberId)) {
+          ratingsList.replaceChildren();
+          lastPageState = null;
           showStatus(ratingsStatus, "회원 번호는 1 이상의 숫자로 입력해 주세요.", "error");
           return;
+        }
+
+        if (lastPageState === null || lastPageState.memberId !== memberId) {
+          ratingsList.replaceChildren();
+          lastPageState = null;
         }
 
         showStatus(ratingsStatus, "불러오는 중이에요.");
@@ -253,20 +263,21 @@
 
         if (outcome.kind !== "success") {
           showStatus(ratingsStatus, describeProblem(outcome), "error");
+          restorePager();
           return;
         }
         if (!isValidRatingPage(outcome.result)) {
           showStatus(ratingsStatus, "응답 형식이 올바르지 않아요. (평점 페이지 정보 없음)", "error");
+          restorePager();
           return;
         }
 
         const result = outcome.result;
-        currentMemberId = memberId;
-        currentPage = result.page;
-        prevPageButton.disabled = result.page === 0;
-        nextPageButton.disabled = !result.hasNext;
+        lastPageState = { memberId, page: result.page, hasNext: result.hasNext };
+        restorePager();
 
         if (result.content.length === 0) {
+          ratingsList.replaceChildren();
           showStatus(ratingsStatus, result.page === 0 ? "남긴 평점이 없어요." : "이 페이지에는 평점이 없어요.");
           return;
         }
@@ -286,14 +297,14 @@
       });
 
       prevPageButton.addEventListener("click", () => {
-        if (currentMemberId !== null && currentPage > 0) {
-          loadRatings(currentMemberId, currentPage - 1);
+        if (lastPageState !== null && lastPageState.page > 0) {
+          loadRatings(lastPageState.memberId, lastPageState.page - 1);
         }
       });
 
       nextPageButton.addEventListener("click", () => {
-        if (currentMemberId !== null) {
-          loadRatings(currentMemberId, currentPage + 1);
+        if (lastPageState !== null && lastPageState.hasNext) {
+          loadRatings(lastPageState.memberId, lastPageState.page + 1);
         }
       });
     </script>

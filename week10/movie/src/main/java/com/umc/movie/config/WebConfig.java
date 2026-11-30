@@ -19,7 +19,7 @@ public class WebConfig implements WebMvcConfigurer {
     private final AuthInterceptor authInterceptor;
     private final LoginMemberArgumentResolver loginMemberArgumentResolver;
 
-    @Value("${FRONTEND_ORIGIN:http://localhost:5173}")
+    @Value("${app.cors.allowed-origins:}")
     private String[] allowedOrigins;
 
     @Override

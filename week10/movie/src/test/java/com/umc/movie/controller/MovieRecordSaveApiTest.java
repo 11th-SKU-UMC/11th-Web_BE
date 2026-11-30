@@ -130,4 +130,42 @@ class MovieRecordSaveApiTest {
         assertThat(ratingRepository.count()).isZero();
         assertThat(favoriteRepository.count()).isZero();
     }
+
+    @Test
+    @DisplayName("같은 영화에 평점이 이미 있으면 409와 RATING409_1을 응답하고 평점이 추가되지 않는다")
+    void createMovieRecordWhenRatingDuplicated() throws Exception {
+        postMovieRecord(new CreateMovieRecordRequest(550L, 5, "처음 기록", false))
+                .andExpect(status().isCreated());
+
+        postMovieRecord(new CreateMovieRecordRequest(550L, 4, "두 번째 기록", false))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("RATING409_1"));
+
+        assertThat(ratingRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("토큰 없이 영화 기록을 저장하면 401과 AUTH401_2를 응답하고 아무것도 저장하지 않는다")
+    void createMovieRecordWithoutToken() throws Exception {
+        mockMvc.perform(post("/movie-records")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new CreateMovieRecordRequest(550L, 5, "토큰 없음", true))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("AUTH401_2"));
+
+        assertThat(ratingRepository.count()).isZero();
+        assertThat(favoriteRepository.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("후기가 501자면 400과 COMMON4001을 응답하고 아무것도 저장하지 않는다")
+    void createMovieRecordWithTooLongComment() throws Exception {
+        postMovieRecord(new CreateMovieRecordRequest(550L, 5, "가".repeat(501), true))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON4001"));
+
+        assertThat(ratingRepository.count()).isZero();
+        assertThat(favoriteRepository.count()).isZero();
+    }
 }

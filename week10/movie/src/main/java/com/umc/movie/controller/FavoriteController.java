@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
-
+import jakarta.validation.constraints.Positive;
 import java.util.List;
 
 @RestController
@@ -140,6 +140,7 @@ public class FavoriteController {
     @GetMapping("/favorites/{movieId}")
     public ResponseEntity<ApiResponse<FavoriteStatusResponse>> getStatus(
             @LoginMember Long memberId,
+            @Positive
             @PathVariable Long movieId
     ) {
         FavoriteStatusResponse response = favoriteService.getStatus(memberId, movieId);
@@ -161,6 +162,7 @@ public class FavoriteController {
     @DeleteMapping("/favorites/{movieId}")
     public ResponseEntity<ApiResponse<Void>> delete(
             @LoginMember Long memberId,
+            @Positive
             @PathVariable Long movieId
     ) {
         favoriteService.delete(memberId, movieId);

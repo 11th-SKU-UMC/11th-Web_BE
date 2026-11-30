@@ -28,6 +28,7 @@ import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import java.sql.SQLException;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -82,7 +83,8 @@ class MovieRecordIntegrityApiTest {
     @DisplayName("즐겨찾기 저장이 중복 제약으로 실패하면 409와 FAVORITE409_1을 응답하고 평점도 롤백된다")
     void duplicateFavoriteConstraintRollsBack() throws Exception {
         given(favoriteRepository.save(any(Favorite.class))).willThrow(new DataIntegrityViolationException(
-                "Duplicate entry '1-550' for key 'favorite.uk_favorite_member_movie'"));
+                "중복 키",
+                new SQLException("Duplicate entry '1-550' for key 'favorite.uk_favorite_member_movie'", "23000", 1062)));
 
         postMovieRecord()
                 .andExpect(status().isConflict())
@@ -95,7 +97,8 @@ class MovieRecordIntegrityApiTest {
     @DisplayName("즐겨찾기 저장이 중복이 아닌 무결성 오류로 실패하면 400과 COMMON4002를 응답하고 평점도 롤백된다")
     void nonDuplicateIntegrityErrorRollsBack() throws Exception {
         given(favoriteRepository.save(any(Favorite.class))).willThrow(new DataIntegrityViolationException(
-                "Data too long for column 'movie_id' at row 1"));
+                "값 초과",
+                new SQLException("Data too long for column 'movie_id' at row 1", "22001", 1406)));
 
         postMovieRecord()
                 .andExpect(status().isBadRequest())

@@ -13,6 +13,7 @@ import com.umc.movie.exception.ApiException;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import java.sql.SQLException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -24,37 +25,45 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiResponse<Void>> handleDataIntegrity(DataIntegrityViolationException exception) {
-        String message = String.valueOf(exception.getMostSpecificCause().getMessage());
-        String lowerMessage = message.toLowerCase();
-
-        boolean isDuplicate = lowerMessage.contains("duplicate entry")
-                || lowerMessage.contains("unique index or primary key violation");
-        if (!isDuplicate) {
+        SQLException sqlException = findSqlException(exception);
+        if (!isUniqueViolation(sqlException)) {
             return toResponse(ErrorCode.INVALID_DATA);
         }
 
-        String keyPart;
-        int forKeyIndex = lowerMessage.lastIndexOf("for key");
-        if (forKeyIndex >= 0) {
-            keyPart = lowerMessage.substring(forKeyIndex);
-        } else {
-            int valuesIndex = lowerMessage.indexOf(" values ");
-            keyPart = valuesIndex >= 0 ? lowerMessage.substring(0, valuesIndex) : lowerMessage;
-        }
-
-        if (keyPart.contains("email")) {
+        String message = String.valueOf(sqlException.getMessage()).toLowerCase();
+        if (message.contains("uk_member_email")) {
             return toResponse(ErrorCode.MEMBER_EMAIL_DUPLICATE);
         }
-        if (keyPart.contains("nickname")) {
+        if (message.contains("uk_member_nickname")) {
             return toResponse(ErrorCode.MEMBER_NICKNAME_DUPLICATE);
         }
-        if (keyPart.contains("rating")) {
+        if (message.contains("uk_rating_member_movie")) {
             return toResponse(ErrorCode.RATING_DUPLICATE);
         }
-        if (keyPart.contains("uk_favorite_member_movie")) {
+        if (message.contains("uk_favorite_member_movie")) {
             return toResponse(ErrorCode.FAVORITE_DUPLICATE);
         }
         return toResponse(ErrorCode.DUPLICATE_DATA);
+    }
+
+    private SQLException findSqlException(Throwable throwable) {
+        Throwable current = throwable;
+        while (current != null) {
+            if (current instanceof SQLException sqlException) {
+                return sqlException;
+            }
+            current = current.getCause();
+        }
+        return null;
+    }
+
+    private boolean isUniqueViolation(SQLException sqlException) {
+        if (sqlException == null) {
+            return false;
+        }
+        boolean mysqlDuplicate = sqlException.getErrorCode() == 1062;
+        boolean h2Duplicate = "23505".equals(sqlException.getSQLState());
+        return mysqlDuplicate || h2Duplicate;
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -65,6 +74,7 @@ public class GlobalExceptionHandler {
                 .orElse("요청 값이 올바르지 않습니다.");
         return ResponseEntity.badRequest().body(ApiResponse.failure("COMMON4001", message));
     }
+
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiResponse<Void>> handleNotReadable(HttpMessageNotReadableException exception) {
         return ResponseEntity.badRequest()

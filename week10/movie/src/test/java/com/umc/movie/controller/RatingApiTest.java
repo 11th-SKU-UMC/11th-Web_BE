@@ -153,7 +153,8 @@ class RatingApiTest {
     @Test
     @DisplayName("유저별 평점을 조회하면 200과 공통 응답 형식으로 평점 목록을 응답한다")
     void getMemberRatings() throws Exception {
-        postRating(new CreateRatingRequest(550L, 5, "인생 영화"));
+        postRating(new CreateRatingRequest(550L, 5, "인생 영화"))
+                .andExpect(status().isCreated());
 
         mockMvc.perform(get("/members/{memberId}/ratings", memberId))
                 .andExpect(status().isOk())
@@ -194,13 +195,14 @@ class RatingApiTest {
                 .build());
         String otherHeader = "Bearer " + jwtUtil.createAccessToken(other.getMemberId(), other.getEmail());
         mockMvc.perform(post("/ratings")
-                .header(HttpHeaders.AUTHORIZATION, otherHeader)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(new CreateRatingRequest(999L, 3, "다른 회원 평점"))));
+                        .header(HttpHeaders.AUTHORIZATION, otherHeader)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new CreateRatingRequest(999L, 3, "다른 회원 평점"))))
+                .andExpect(status().isCreated());
 
-        postRating(new CreateRatingRequest(550L, 5, "첫 번째"));
-        postRating(new CreateRatingRequest(551L, 4, "두 번째"));
-        postRating(new CreateRatingRequest(552L, 3, "세 번째"));
+        postRating(new CreateRatingRequest(550L, 5, "첫 번째")).andExpect(status().isCreated());
+        postRating(new CreateRatingRequest(551L, 4, "두 번째")).andExpect(status().isCreated());
+        postRating(new CreateRatingRequest(552L, 3, "세 번째")).andExpect(status().isCreated());
 
         mockMvc.perform(get("/members/{memberId}/ratings", memberId)
                         .param("page", "0")
