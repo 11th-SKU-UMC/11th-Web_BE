@@ -33,19 +33,25 @@ public class GlobalExceptionHandler {
             return toResponse(ErrorCode.INVALID_DATA);
         }
 
-        int index = message.lastIndexOf("for key");
-        String key = index >= 0 ? message.substring(index) : "";
+        String keyPart;
+        int forKeyIndex = lowerMessage.lastIndexOf("for key");
+        if (forKeyIndex >= 0) {
+            keyPart = lowerMessage.substring(forKeyIndex);
+        } else {
+            int valuesIndex = lowerMessage.indexOf(" values ");
+            keyPart = valuesIndex >= 0 ? lowerMessage.substring(0, valuesIndex) : lowerMessage;
+        }
 
-        if (key.contains("email")) {
+        if (keyPart.contains("email")) {
             return toResponse(ErrorCode.MEMBER_EMAIL_DUPLICATE);
         }
-        if (key.contains("nickname")) {
+        if (keyPart.contains("nickname")) {
             return toResponse(ErrorCode.MEMBER_NICKNAME_DUPLICATE);
         }
-        if (key.contains("rating")) {
+        if (keyPart.contains("rating")) {
             return toResponse(ErrorCode.RATING_DUPLICATE);
         }
-        if (key.contains("uk_favorite_member_movie")) {
+        if (keyPart.contains("uk_favorite_member_movie")) {
             return toResponse(ErrorCode.FAVORITE_DUPLICATE);
         }
         return toResponse(ErrorCode.DUPLICATE_DATA);

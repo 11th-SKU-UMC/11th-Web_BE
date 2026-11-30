@@ -94,4 +94,43 @@ class MemberApiTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("MEMBER4092"));
     }
+
+    @ParameterizedTest(name = "닉네임이 {0}자면 201로 가입된다")
+    @ValueSource(ints = {2, 12})
+    void signUpWithBoundaryNicknameLength(int length) throws Exception {
+        mockMvc.perform(post("/members")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new SignUpRequest("challenger@umc.com", "Umc1234!", "가".repeat(length)))))
+                .andExpect(status().isCreated());
+
+        assertThat(memberRepository.count()).isEqualTo(1);
+    }
+
+    @ParameterizedTest(name = "닉네임이 {0}자면 400과 COMMON4001을 응답하고 가입되지 않는다")
+    @ValueSource(ints = {1, 13})
+    void signUpWithOutOfRangeNicknameLength(int length) throws Exception {
+        mockMvc.perform(post("/members")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new SignUpRequest("challenger@umc.com", "Umc1234!", "가".repeat(length)))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON4001"));
+
+        assertThat(memberRepository.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("이메일이 정확히 254자면 201로 가입된다")
+    void signUpWithMaxLengthEmail() throws Exception {
+        String email = "a".repeat(64) + "@" + "b".repeat(63) + "." + "c".repeat(63) + "." + "d".repeat(57) + ".com";
+
+        mockMvc.perform(post("/members")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new SignUpRequest(email, "Umc1234!", "영화조아"))))
+                .andExpect(status().isCreated());
+
+        assertThat(memberRepository.count()).isEqualTo(1);
+    }
 }

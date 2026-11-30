@@ -26,6 +26,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import com.umc.movie.dto.UpdateRatingRequest;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -214,5 +217,107 @@ class RatingApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.result.content[0].movieId").value(550))
                 .andExpect(jsonPath("$.result.hasNext").value(false));
+    }
+
+    private Long createRatingAndGetId() throws Exception {
+        String body = postRating(new CreateRatingRequest(550L, 5, "인생 영화"))
+                .andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(body).path("result").path("ratingId").asLong();
+    }
+
+    private String createOtherMemberHeader() {
+        Member other = memberRepository.save(Member.builder()
+                .email("other@umc.com")
+                .password("$2a$10$abcdefghijklmnopqrstuv")
+                .nickname("다른회원")
+                .build());
+        return "Bearer " + jwtUtil.createAccessToken(other.getMemberId(), other.getEmail());
+    }
+
+    @Test
+    @DisplayName("내 평점을 수정하면 200과 수정된 별점을 응답한다")
+    void updateMyRating() throws Exception {
+        Long ratingId = createRatingAndGetId();
+
+        mockMvc.perform(patch("/ratings/{ratingId}", ratingId)
+                        .header(HttpHeaders.AUTHORIZATION, authorizationHeader)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new UpdateRatingRequest(3, "다시 보니 보통"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("COMMON200"))
+                .andExpect(jsonPath("$.result.score").value(3));
+    }
+
+    @Test
+    @DisplayName("내 평점을 삭제하면 200을 응답하고 평점이 지워진다")
+    void deleteMyRating() throws Exception {
+        Long ratingId = createRatingAndGetId();
+
+        mockMvc.perform(delete("/ratings/{ratingId}", ratingId)
+                        .header(HttpHeaders.AUTHORIZATION, authorizationHeader))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("COMMON200"));
+
+        assertThat(ratingRepository.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("남의 평점을 수정하면 403과 RATING403_1을 응답한다")
+    void updateOthersRating() throws Exception {
+        Long ratingId = createRatingAndGetId();
+
+        mockMvc.perform(patch("/ratings/{ratingId}", ratingId)
+                        .header(HttpHeaders.AUTHORIZATION, createOtherMemberHeader())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new UpdateRatingRequest(1, "몰래 수정"))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("RATING403_1"));
+    }
+
+    @Test
+    @DisplayName("남의 평점을 삭제하면 403과 RATING403_1을 응답하고 평점은 남아 있다")
+    void deleteOthersRating() throws Exception {
+        Long ratingId = createRatingAndGetId();
+
+        mockMvc.perform(delete("/ratings/{ratingId}", ratingId)
+                        .header(HttpHeaders.AUTHORIZATION, createOtherMemberHeader()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("RATING403_1"));
+
+        assertThat(ratingRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("없는 평점을 수정하면 404와 RATING404_1을 응답한다")
+    void updateMissingRating() throws Exception {
+        mockMvc.perform(patch("/ratings/{ratingId}", 999999L)
+                        .header(HttpHeaders.AUTHORIZATION, authorizationHeader)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new UpdateRatingRequest(3, "없는 평점"))))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RATING404_1"));
+    }
+
+    @Test
+    @DisplayName("없는 평점을 삭제하면 404와 RATING404_1을 응답한다")
+    void deleteMissingRating() throws Exception {
+        mockMvc.perform(delete("/ratings/{ratingId}", 999999L)
+                        .header(HttpHeaders.AUTHORIZATION, authorizationHeader))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RATING404_1"));
+    }
+
+    @SuppressWarnings("DataFlowIssue")
+    @Test
+    @DisplayName("수정할 별점이 6이면 400과 COMMON4001을 응답한다")
+    void updateRatingWithInvalidScore() throws Exception {
+        Long ratingId = createRatingAndGetId();
+
+        mockMvc.perform(patch("/ratings/{ratingId}", ratingId)
+                        .header(HttpHeaders.AUTHORIZATION, authorizationHeader)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new UpdateRatingRequest(6, "범위 밖"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON4001"));
     }
 }
