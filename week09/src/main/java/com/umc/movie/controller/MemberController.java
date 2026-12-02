@@ -1,8 +1,10 @@
 package com.umc.movie.controller;
 import com.umc.movie.dto.*;
+import com.umc.movie.config.SwaggerConfig;
 import com.umc.movie.interceptor.AuthInterceptor;
 import com.umc.movie.service.MemberService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -13,10 +15,12 @@ import org.springframework.web.bind.annotation.*;
 public class MemberController {
  private final MemberService memberService;
  @Operation(summary="내 정보 조회", description="로그인한 회원의 이메일, 닉네임, 가입 시각을 조회합니다. Authorization Bearer 토큰이 필요합니다. 실패 시 401 AUTH401_2를 반환합니다.")
+ @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH)
  @GetMapping("/me") public ResponseEntity<ApiResponse<MemberInfoResponse>> getMyInfo(@RequestAttribute(AuthInterceptor.MEMBER_ID) Long memberId) {
   return ResponseEntity.ok(ApiResponse.ok("회원 정보를 조회했습니다.",memberService.getMyInfo(memberId)));
  }
  @Operation(summary="내 정보 수정", description="로그인한 회원의 닉네임을 수정합니다. Authorization Bearer 토큰이 필요합니다. 닉네임 중복 시 409 MEMBER409_1을 반환합니다.")
+ @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH)
  @PatchMapping("/me") public ResponseEntity<ApiResponse<MemberInfoResponse>> updateMyInfo(@RequestAttribute(AuthInterceptor.MEMBER_ID) Long memberId,@Valid @RequestBody MemberUpdateRequest request) {
   return ResponseEntity.ok(ApiResponse.ok("회원 정보를 수정했습니다.",memberService.updateMyInfo(memberId,request)));
  }
