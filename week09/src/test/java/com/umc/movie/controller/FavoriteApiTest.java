@@ -105,6 +105,11 @@ class FavoriteApiTest {
     @DisplayName("Swagger 문서 경로는 토큰 없이도 열려 있다")
     void apiDocsIsPublic() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/favorites'].post").exists())
+                .andExpect(jsonPath("$.paths['/favorites'].post.security[0].bearerAuth").exists())
+                .andExpect(jsonPath("$.paths['/ratings/{ratingId}'].patch").exists())
+                .andExpect(jsonPath("$.paths['/members/me'].get.security[0].bearerAuth").exists())
+                .andExpect(jsonPath("$.paths['/members'].post.security").doesNotExist());
     }
 }
